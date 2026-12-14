@@ -1,3 +1,16 @@
 node_modules
 dist
 .DS_Store
+
+# Local configuration, credentials and persistent customer data.
+.env*
+!.env.example
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+data/
+backups/
+coverage/
+playwright-report/
+test-results/
+__pycache__/

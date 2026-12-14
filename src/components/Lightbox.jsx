@@ -1,22 +1,38 @@
-import { useEffect } from 'react'
-import { imgSrc } from '../data.js'
+import { useEffect, useRef, useState } from 'react'
 import { useLang } from '../i18n.jsx'
+import Img from './Img.jsx'
 
 export default function Lightbox({ art, onClose }) {
   const { lang, t } = useLang()
+  const dialog = useRef(null)
+  const [zoom, setZoom] = useState(false)
+  const fit = lang === 'fr' ? 'Voir en entier' : 'Fit to screen'
   useEffect(() => {
-    const onKey = (e) => e.key === 'Escape' && onClose()
-    document.addEventListener('keydown', onKey)
+    const node = dialog.current
+    const previous = document.body.style.overflow
+    node.showModal()
     document.body.style.overflow = 'hidden'
     return () => {
-      document.removeEventListener('keydown', onKey)
-      document.body.style.overflow = ''
+      node.close()
+      document.body.style.overflow = previous
     }
-  }, [onClose])
+  }, [])
+
   return (
-    <div className="lightbox" onClick={onClose} role="dialog" aria-label={art.title[lang]}>
-      <img src={imgSrc(art, 'l')} alt={art.title[lang]} />
-      <button className="lightbox-close" aria-label={t('close')}>×</button>
-    </div>
+    <dialog ref={dialog} className="lightbox" aria-label={art.title[lang]}
+      onCancel={onClose} onClick={e => { if (e.target === e.currentTarget) onClose() }}>
+      <div className="lightbox-bar">
+        <i>{art.title[lang]}</i>
+        <button type="button" onClick={() => setZoom(!zoom)} aria-label={zoom ? fit : t('zoom')}>
+          {zoom ? '−' : '+'}
+        </button>
+        <button type="button" onClick={onClose} aria-label={t('close')}>×</button>
+      </div>
+      <div className="lightbox-scroll" onClick={e => { if (e.target === e.currentTarget) onClose() }}>
+        <button type="button" className={zoom ? 'enlarged' : ''} onClick={() => setZoom(!zoom)} aria-label={zoom ? fit : t('zoom')}>
+          <Img art={art} size="l" eager />
+        </button>
+      </div>
+    </dialog>
   )
 }

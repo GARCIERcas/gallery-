@@ -1,12 +1,9 @@
-// Shop settings — edit here.
+// VITE_* options are public storefront copy, never credentials.
 export const config = {
-  shopName: 'Galerie',
-  contactEmail: 'hello@gallery.example',
-  contactPhone: '+33 1 00 00 00 00',
-  address: 'Paris, France',
-  instagram: '', // e.g. 'galerie' — without @
+  shopName: import.meta.env.VITE_GALLERY_NAME || 'Galerie',
+  contactEmail: import.meta.env.VITE_GALLERY_CONTACT_EMAIL || '',
+  contactPhone: import.meta.env.VITE_GALLERY_CONTACT_PHONE || '',
+  address: import.meta.env.VITE_GALLERY_ADDRESS || 'Paris, France',
+  instagram: import.meta.env.VITE_GALLERY_INSTAGRAM || '',
   currency: 'EUR',
-  // Endpoint that receives orders as JSON POST (e.g. a Formspree form URL).
-  // Set via VITE_ORDER_ENDPOINT at build time (GitHub: Settings → Variables → ORDER_ENDPOINT).
-  orderEndpoint: import.meta.env.VITE_ORDER_ENDPOINT || '',
 }

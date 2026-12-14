@@ -2,20 +2,24 @@ import { useState } from 'react'
 import { artistOf, imgSrc } from '../data.js'
 import { useLang } from '../i18n.jsx'
 
-export default function Img({ art, size = 's', eager = false }) {
+export default function Img({ art, size = 's', eager = false, decorative = false }) {
   const { lang } = useLang()
-  const [loaded, setLoaded] = useState(false)
+  const [failed, setFailed] = useState('')
+  const src = imgSrc(art, size)
   const W = size === 's' ? 640 : 1400
+  if (failed === src) {
+    return <span className="image-error">{lang === 'fr' ? 'Image indisponible' : 'Image unavailable'}</span>
+  }
   return (
     <img
-      src={imgSrc(art, size)}
-      alt={`${artistOf(art).name}, ${art.title[lang]}`}
+      src={src}
+      alt={decorative ? '' : `${artistOf(art).name}, ${art.title[lang]}`}
       width={W}
       height={Math.round(W * art.ratio)}
       loading={eager ? 'eager' : 'lazy'}
       decoding="async"
-      onLoad={() => setLoaded(true)}
-      className={loaded ? 'img is-loaded' : 'img'}
+      onError={() => setFailed(src)}
+      className="img"
       style={{ '--r': art.ratio }}
     />
   )

@@ -1,0 +1,32 @@
+services:
+  gallery:
+    build:
+      context: .
+      args:
+        - VITE_GALLERY_NAME
+        - VITE_GALLERY_CONTACT_EMAIL
+        - VITE_GALLERY_CONTACT_PHONE
+        - VITE_GALLERY_ADDRESS
+        - VITE_GALLERY_INSTAGRAM
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    ports: ["127.0.0.1:3000:3000"]
+    volumes: ["gallery-data:/data"]
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: "3000"
+      DATA_DIR: /data
+    env_file:
+      - path: .env.production.local
+        format: raw
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+volumes:
+  gallery-data:

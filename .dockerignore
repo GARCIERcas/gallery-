@@ -1,0 +1,16 @@
+**
+!index.html
+!vite.config.js
+!package.json
+!package-lock.json
+!public/
+!public/**
+!src/
+!src/**
+!server/
+!server/**
+**/.env*
+**/*.pem
+**/*.key
+**/*.sqlite*
+**/node_modules
