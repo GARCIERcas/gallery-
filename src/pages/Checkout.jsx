@@ -1,16 +1,12 @@
-import { useState } from 'react'
-import { config } from '../config.js'
-import { artistOf, formatPrice, getArtwork, paymentMethods, shippingMethods } from '../data.js'
+import { useRef, useState } from 'react'
+import { api } from '../api.js'
+import { refreshCatalog, useCatalogStatus } from '../catalog.jsx'
+import { formatPrice, paymentMethods, shippingMethods } from '../data.js'
+import { saveReceipt } from '../receipt.js'
 import { useCart } from '../cart.jsx'
 import { useLang } from '../i18n.jsx'
 import { navigate, useTitle } from '../router.js'
 import { CartLines } from './Cart.jsx'
-
-const orderNumber = () => {
-  const d = new Date()
-  const p = (n) => String(n).padStart(2, '0')
-  return `${String(d.getFullYear()).slice(2)}${p(d.getMonth() + 1)}${p(d.getDate())}-${Math.floor(1000 + Math.random() * 9000)}`
-}
 
 function Radio({ name, items, value, onChange, t }) {
   return (
@@ -35,12 +31,27 @@ export default function Checkout() {
   const [form, setForm] = useState({ name: '', email: '', phone: '', country: '', city: '', zip: '', street: '', comment: '' })
   const [shipping, setShipping] = useState('courier')
   const [payment, setPayment] = useState('transfer')
-  const [status, setStatus] = useState('idle') // idle | sending | error | done
+  const [status, setStatus] = useState('idle')
+  const [error, setError] = useState('')
+  const [consent, setConsent] = useState(false)
+  const attempt = useRef(null)
+  const busy = useRef(false)
+  const catalog = useCatalogStatus()
 
   if (status === 'done') return null
-  if (cart.items.length === 0) {
+  if (catalog.state !== 'ready' || !catalog.ordersEnabled) {
+    return (
+      <main className="narrow">
+        <h1>{t('checkout')}</h1>
+        <p role="status">{t(catalog.state === 'loading' ? 'checkoutLoading' : 'checkoutDisabled')}</p>
+        <a href="#/" className="u">{t('back')}</a>
+      </main>
+    )
+  }
+  if (!cart.items.length) {
     return (
       <main className="narrow center">
+        {error && <p className="error" role="alert">{t(error)}</p>}
         <p>{t('cartEmpty')}</p>
         <a href="#/" className="u">{t('browse')}</a>
       </main>
@@ -48,64 +59,49 @@ export default function Checkout() {
   }
 
   const ship = shippingMethods.find((s) => s.id === shipping)
-  const set = (k) => (e) => setForm({ ...form, [k]: e.target.value })
+  const set = (key) => (e) => setForm((value) => ({ ...value, [key]: e.target.value }))
 
   const submit = async (e) => {
     e.preventDefault()
-    const number = orderNumber()
-    const items = cart.items.map((id) => {
-      const a = getArtwork(id)
-      return { id, artist: artistOf(a).name, title: a.title.en, year: a.year, size: a.size, price: a.price }
-    })
-    const address = ship.address ? [form.street, form.zip, form.city, form.country].filter(Boolean).join(', ') : ''
-    const order = {
-      number, lang, createdAt: new Date().toISOString(),
-      customer: { name: form.name, email: form.email, phone: form.phone },
-      shipping: t(ship.label), address,
-      payment: t(paymentMethods.find((p) => p.id === payment).label),
-      comment: form.comment, items, total: cart.subtotal, currency: config.currency,
+    if (busy.current || !consent) return
+    const address = ship.address ? [form.street, form.zip, form.city, form.country].map((v) => v.trim()).join(', ') : ''
+    const input = {
+      items: [...cart.items], customer: { name: form.name.trim(), email: form.email.trim(), phone: form.phone.trim() },
+      shipping, payment, address, lang, comment: form.comment.trim(), consent, total: cart.subtotal,
     }
-    const summary = [
-      `Order ${number}`,
-      ...items.map((i) => `• ${i.artist}, "${i.title}", ${i.year}, ${i.size} — ${formatPrice(i.price, 'en')}`),
-      `Total: ${formatPrice(cart.subtotal, 'en')} (shipping quoted separately)`,
-      `Shipping: ${order.shipping}${address ? ` — ${address}` : ''}`,
-      `Payment: ${order.payment}`,
-      `Customer: ${form.name}, ${form.email}, ${form.phone}`,
-      form.comment && `Message: ${form.comment}`,
-    ].filter(Boolean).join('\n')
-
+    const fingerprint = JSON.stringify(input)
+    if (attempt.current?.fingerprint !== fingerprint) attempt.current = { fingerprint, key: crypto.randomUUID() }
+    busy.current = true
     setStatus('sending')
+    setError('')
     try {
-      if (config.orderEndpoint) {
-        const res = await fetch(config.orderEndpoint, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-          body: JSON.stringify({ _subject: `New order ${number}`, email: form.email, message: summary, order }),
-        })
-        if (!res.ok) throw new Error('status ' + res.status)
-      } else {
-        window.location.href = `mailto:${config.contactEmail}?subject=${encodeURIComponent(`Order ${number}`)}&body=${encodeURIComponent(summary)}`
-      }
-      try { sessionStorage.setItem('gallery-last-order', JSON.stringify(order)) } catch {}
+      const { order } = await api('/orders', { method: 'POST', body: input, idempotencyKey: attempt.current.key, signal: AbortSignal.timeout(20000) })
+      saveReceipt(order)
       setStatus('done')
-      navigate(`/order/${number}`)
+      navigate(`/order/${encodeURIComponent(order.number)}`)
       cart.clear()
-    } catch {
-      setStatus('error')
-    }
+      refreshCatalog()
+    } catch (failure) {
+      const key = {
+        price_changed: 'orderPriceChanged', unavailable: 'orderUnavailable', invalid_input: 'orderInvalid',
+        orders_disabled: 'checkoutDisabled', rate_limited: 'orderRateLimited',
+      }[failure.code] ?? 'orderError'
+      setError(key)
+      setStatus('idle')
+      if (failure.status === 409 || failure.code === 'orders_disabled') refreshCatalog()
+    } finally { busy.current = false }
   }
 
   return (
     <main className="checkout-page">
-      <form className="checkout" onSubmit={submit}>
+      <form className="checkout" onSubmit={submit} aria-busy={status === 'sending'}>
         <h1>{t('checkout')}</h1>
 
         <fieldset>
           <legend>{t('contact')}</legend>
-          <input required value={form.name} onChange={set('name')} placeholder={t('name')} autoComplete="name" />
-          <input required type="email" value={form.email} onChange={set('email')} placeholder={t('email')} autoComplete="email" />
-          <input required type="tel" value={form.phone} onChange={set('phone')} placeholder={t('phone')} autoComplete="tel" pattern={"[0-9 +\\-\\(\\)]{6,}"} />
+          <input required aria-label={t('name')} maxLength={120} value={form.name} onChange={set('name')} placeholder={t('name')} autoComplete="name" />
+          <input required type="email" aria-label={t('email')} maxLength={254} value={form.email} onChange={set('email')} placeholder={t('email')} autoComplete="email" />
+          <input required type="tel" aria-label={t('phone')} maxLength={40} value={form.phone} onChange={set('phone')} placeholder={t('phone')} autoComplete="tel" />
         </fieldset>
 
         <fieldset>
@@ -113,12 +109,12 @@ export default function Checkout() {
           <Radio name="shipping" items={shippingMethods} value={shipping} onChange={setShipping} t={t} />
           {ship.address && (
             <>
-              <input required value={form.country} onChange={set('country')} placeholder={t('country')} autoComplete="country-name" />
+              <input required aria-label={t('country')} maxLength={80} value={form.country} onChange={set('country')} placeholder={t('country')} autoComplete="country-name" />
               <div className="two">
-                <input required value={form.city} onChange={set('city')} placeholder={t('city')} autoComplete="address-level2" />
-                <input required value={form.zip} onChange={set('zip')} placeholder={t('zip')} autoComplete="postal-code" />
+                <input required aria-label={t('city')} maxLength={80} value={form.city} onChange={set('city')} placeholder={t('city')} autoComplete="address-level2" />
+                <input required aria-label={t('zip')} maxLength={24} value={form.zip} onChange={set('zip')} placeholder={t('zip')} autoComplete="postal-code" />
               </div>
-              <input required value={form.street} onChange={set('street')} placeholder={t('street')} autoComplete="street-address" />
+              <input required aria-label={t('street')} maxLength={180} value={form.street} onChange={set('street')} placeholder={t('street')} autoComplete="street-address" />
             </>
           )}
         </fieldset>
@@ -129,15 +125,15 @@ export default function Checkout() {
         </fieldset>
 
         <fieldset>
-          <textarea rows="2" value={form.comment} onChange={set('comment')} placeholder={t('comment')} />
+          <textarea rows="2" aria-label={t('comment')} maxLength={1000} value={form.comment} onChange={set('comment')} placeholder={t('comment')} />
         </fieldset>
 
         <label className="consent">
-          <input type="checkbox" required />
-          <span>{t('consent')} <a href="#/privacy" className="u" target="_blank">{t('privacy')}</a>.</span>
+          <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} required />
+          <span>{t('consent')} <a href="#/privacy" className="u" target="_blank" rel="noopener noreferrer">{t('privacy')}</a>.</span>
         </label>
 
-        {status === 'error' && <p className="error">{t('orderError')} {config.contactEmail}</p>}
+        {error && <p className="error" role="alert">{t(error)}</p>}
         <button className="btn btn-wide" type="submit" disabled={status === 'sending'}>
           {status === 'sending' ? t('sending') : `${t('placeOrder')} · ${formatPrice(cart.subtotal, lang)}`}
         </button>

@@ -12,8 +12,8 @@ export function About() {
       {t('shippingText').map((p, i) => <p key={i}>{p}</p>)}
       <h2>{t('contact')}</h2>
       <p>
-        <a className="u" href={`mailto:${config.contactEmail}`}>{config.contactEmail}</a><br />
-        {config.contactPhone}<br />
+        {config.contactEmail && <><a className="u" href={`mailto:${config.contactEmail}`}>{config.contactEmail}</a><br /></>}
+        {config.contactPhone && <>{config.contactPhone}<br /></>}
         {config.address}
         {config.instagram && <><br /><a className="u" href={`https://instagram.com/${config.instagram}`}>Instagram</a></>}
       </p>
@@ -28,7 +28,7 @@ export function Privacy() {
     <main className="narrow prose">
       <h1>{t('privacyTitle')}</h1>
       {t('privacyText').map((p, i) => <p key={i}>{p}</p>)}
-      <p><a className="u" href={`mailto:${config.contactEmail}`}>{config.contactEmail}</a></p>
+      {config.contactEmail && <p><a className="u" href={`mailto:${config.contactEmail}`}>{config.contactEmail}</a></p>}
     </main>
   )
 }

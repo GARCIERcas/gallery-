@@ -25,12 +25,13 @@ export default function Artwork({ id }) {
     <main className="detail">
       <button className="detail-art" onClick={() => setZoom(true)} aria-label={t('zoom')}>
         <Img art={art} size="l" eager />
+        <span className="zoom-mark" aria-hidden="true">+</span>
       </button>
 
       <div className="detail-info">
         <div>
-          <p>{artist.name} <span className="muted">({artist.country[lang]}, {artist.born})</span></p>
-          <h1><i>{art.title[lang]}</i>, {art.year}</h1>
+          <p className="byline">{artist.name} <span className="muted">({artist.country[lang]}, {artist.born})</span></p>
+          <h1><i>{art.title[lang]}</i> <span>{art.year}</span></h1>
         </div>
         <p className="muted">
           {art.medium[lang]}<br />
@@ -38,7 +39,7 @@ export default function Artwork({ id }) {
           {t('unique')}
         </p>
         {art.sold ? (
-          <p><span className="dot" />{t('sold')}</p>
+          <p><span className="dot" />{t(art.reserved ? 'reserved' : 'sold')}</p>
         ) : (
           <div className="buy">
             <span>{formatPrice(art.price, lang)}</span>
